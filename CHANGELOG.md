@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.42.2](https://github.com/rynfar/meridian/compare/meridian-v1.42.1...meridian-v1.42.2) (2026-05-11)
+
+
+### Bug Fixes
+
+* **proxy:** support explicit opus 4.6 and 4.7 pins ([#497](https://github.com/rynfar/meridian/issues/497)) ([597a304](https://github.com/rynfar/meridian/commit/597a3042cbb7435297cab9960c3dccade3e6bd6f))
+
 ## [1.42.1](https://github.com/rynfar/meridian/compare/meridian-v1.42.0...meridian-v1.42.1) (2026-05-06)
 
 
