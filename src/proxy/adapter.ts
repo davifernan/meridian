@@ -21,7 +21,7 @@ export interface AgentIdentity {
    * Extract a session ID from the request.
    * Returns undefined if the agent doesn't provide session tracking.
    */
-  getSessionId(c: Context): string | undefined
+  getSessionId(c: Context, body?: unknown): string | undefined
 
   /**
    * Extract the SDK subprocess working directory from the request body.
@@ -76,6 +76,21 @@ export interface AgentIdentity {
  */
 export interface AgentAdapter extends AgentIdentity {
   /**
+   * For adapter INSTANCES (#476): the base adapter's name. Behavior keyed by
+   * adapter name — transforms, plugin scoping, agent-specific branches —
+   * must resolve via `baseName ?? name` so existing transforms/plugins keep
+   * applying to instances. Features resolve by instance definition instead.
+   * Undefined for built-in adapters.
+   */
+  readonly baseName?: string
+
+  /** Instance feature overrides, layered over the base's resolved features. */
+  readonly instanceFeatures?: Partial<import("./sdkFeatures").AdapterFeatures>
+
+  /** Instance passthrough override — beats the adapter transform's default. */
+  readonly instancePassthrough?: boolean
+
+  /**
    * SDK built-in tools to block (replaced by MCP equivalents).
    * These are tools where the agent provides its own implementation.
    */
@@ -111,6 +126,17 @@ export interface AgentAdapter extends AgentIdentity {
    * Return empty string if nothing to add.
    */
   buildSystemContextAddendum?(body: any, sdkAgents: Record<string, any>): string
+
+  /**
+   * NOTE: OpenCode-specific. Filter the assembled system context before it is
+   * forwarded to the SDK. Use for Progressive Disclosure: strip sections that
+   * add tokens without benefit for the agent's primary task (e.g. workflow/
+   * release docs for a coding-focused agent).
+   *
+   * Return the filtered string. Return the input unchanged if no filtering
+   * is needed. When undefined, the system context is forwarded as-is.
+   */
+  filterSystemContext?(systemContext: string): string
 
   /**
    * Whether this agent prefers non-streaming (JSON) responses.

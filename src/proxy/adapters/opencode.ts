@@ -13,6 +13,7 @@ import { extractClientCwd } from "../session/fingerprint"
 import { BLOCKED_BUILTIN_TOOLS, CLAUDE_CODE_ONLY_TOOLS, MCP_SERVER_NAME, ALLOWED_MCP_TOOLS } from "../tools"
 import { buildAgentDefinitionsFromTool } from "../agentDefs"
 import { fuzzyMatchAgentName } from "../agentMatch"
+import { resolvePassthrough } from "../../env"
 
 export const openCodeAdapter: AgentAdapter = {
   name: "opencode",
@@ -27,6 +28,12 @@ export const openCodeAdapter: AgentAdapter = {
 
   normalizeContent(content: any): string {
     return normalizeContent(content)
+  },
+
+  filterSystemContext(systemContext: string): string {
+    // NOTE: OpenCode-specific. Progressive Disclosure: strips workflow/release
+    // guidance from the system prompt to reduce context for coding tasks.
+    return stripWorkflowGuidance(systemContext)
   },
 
   getBlockedBuiltinTools(): readonly string[] {
@@ -51,11 +58,7 @@ export const openCodeAdapter: AgentAdapter = {
   },
 
   usesPassthrough(): boolean {
-    const envVal = process.env.MERIDIAN_PASSTHROUGH ?? process.env.CLAUDE_PROXY_PASSTHROUGH
-    if (envVal === "0" || envVal === "false" || envVal === "no") {
-      return false
-    }
-    return true
+    return resolvePassthrough(true)
   },
 
   supportsThinking(): boolean {
@@ -140,6 +143,48 @@ export const openCodeAdapter: AgentAdapter = {
     }
     return []
   },
+}
+
+/**
+ * NOTE: OpenCode-specific. Progressive Disclosure: strips workflow/release guidance
+ * from CLAUDE.md to reduce context for coding tasks. Removes sections that are rarely
+ * needed during active coding (Git workflow, release process, troubleshooting).
+ * Expected savings: ~500 tokens per request for typical coding tasks.
+ */
+export function stripWorkflowGuidance(content: string): string {
+  const STRIPPED_H2 = /^##\s+(Git|Releasing|Release config)/
+  const STRIPPED_H3 = /^###\s+(Commit format|Development workflow|Troubleshooting releases|Release config files)/
+
+  const lines = content.split('\n')
+  const result: string[] = []
+  let strippedLevel: number | null = null // header level (2 or 3) of current stripped section
+
+  for (const line of lines) {
+    const trimmed = line.trim()
+
+    // Check if this is any markdown header
+    const headerMatch = trimmed.match(/^(#{1,6})\s/)
+    if (headerMatch) {
+      const level = headerMatch[1]!.length
+
+      if (STRIPPED_H2.test(trimmed) || STRIPPED_H3.test(trimmed)) {
+        // Start stripping at this header level
+        strippedLevel = level
+        continue
+      }
+
+      // A header at the same or higher level (lower number) ends the stripped section
+      if (strippedLevel !== null && level <= strippedLevel) {
+        strippedLevel = null
+      }
+    }
+
+    if (strippedLevel === null) {
+      result.push(line)
+    }
+  }
+
+  return result.join('\n').trim()
 }
 
 import { openCodeTransforms } from "../transforms/opencode"
